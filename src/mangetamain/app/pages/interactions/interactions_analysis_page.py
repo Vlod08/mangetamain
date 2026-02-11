@@ -129,9 +129,7 @@ def _render_time_series(svc: InteractionsEDAService) -> None:
             fig = px.line(yoy, x="month", y="n_yoy", title="YoY N (t vs t-12)")
             fig.update_yaxes(tickformat=".0%")
             st.plotly_chart(fig, config={"width": "stretch"})
-            st.caption(
-                "YoY growth in monthly counts. Values > 0 indicate expansion."
-            )
+            st.caption("YoY growth in monthly counts. Values > 0 indicate expansion.")
 
     st.subheader("Seasonal decomposition")
     st.markdown(
@@ -227,9 +225,9 @@ def _render_time_series(svc: InteractionsEDAService) -> None:
             coh_small = coh[(coh["age"] >= 0) & (coh["age"] <= 12)].copy()
             st.plotly_chart(
                 px.imshow(
-                    coh_small.pivot(
-                        index="cohort", columns="age", values="n"
-                    ).fillna(0),
+                    coh_small.pivot(index="cohort", columns="age", values="n").fillna(
+                        0
+                    ),
                     aspect="auto",
                     title="Cohorts (0→12 months) — #reviews",
                 ),

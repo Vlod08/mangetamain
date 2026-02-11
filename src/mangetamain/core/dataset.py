@@ -20,7 +20,7 @@ from mangetamain.config import (
     INTERACTIONS_PARQUET,
     DB_NAME,
     COUNTRIES_FILE,
-    RECIPES_SAMPLE_PARQUET, 
+    RECIPES_SAMPLE_PARQUET,
     INTERACTIONS_SAMPLE_PARQUET,
 )
 from mangetamain.core.utils.string_utils import (

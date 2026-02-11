@@ -117,7 +117,9 @@ def app():
             )
             st.dataframe(miss_df, width="stretch")
             st.bar_chart(miss_df.set_index("column")["n_na"])
-            st.caption("Columns with many missing values are candidates for cleaning or imputation.")
+            st.caption(
+                "Columns with many missing values are candidates for cleaning or imputation."
+            )
         else:
             st.write("—")
 
@@ -131,7 +133,9 @@ def app():
             for key, val in dups.items():
                 label = " ".join(key.split("_")) if key != "full" else "all columns"
                 st.write(f"Duplicates on {label}: **{val}**")
-            st.caption("High duplicate counts may indicate repeated entries or ingestion issues.")
+            st.caption(
+                "High duplicate counts may indicate repeated entries or ingestion issues."
+            )
 
         st.subheader("Descriptive Statistics & Cardinalities")
         c1, c2 = st.columns(2)
@@ -139,7 +143,9 @@ def app():
             st.dataframe(interactions_eda_svc.desc_numeric(), width="stretch")
         with c2:
             st.dataframe(interactions_eda_svc.cardinalities(), width="stretch")
-        st.caption("Use these tables to spot skewed distributions and very high-cardinality identifiers.")
+        st.caption(
+            "Use these tables to spot skewed distributions and very high-cardinality identifiers."
+        )
 
     # =========================
     # 📊 Exploration
@@ -161,7 +167,9 @@ def app():
                     px.bar(h2, x="left", y="count", title="Review length (characters)"),
                     config={"width": "stretch"},
                 )
-                colB.caption("Highlights whether users tend to leave very short or detailed reviews.")
+                colB.caption(
+                    "Highlights whether users tend to leave very short or detailed reviews."
+                )
 
         bm = interactions_eda_svc.by_month()
         if not bm.empty:
@@ -203,7 +211,9 @@ def app():
                     ax.xaxis.set_major_locator(mdates.MonthLocator(interval=1))
                     ax.xaxis.set_major_formatter(mdates.DateFormatter("%b"))
                     st.pyplot(fig, clear_figure=True)
-                st.caption("Zoomed view for a single year to inspect intra-year patterns.")
+                st.caption(
+                    "Zoomed view for a single year to inspect intra-year patterns."
+                )
 
         # Rating evolution by year (compact view)
         if "date" in df_filtered.columns and "rating" in df_filtered.columns:
@@ -233,7 +243,9 @@ def app():
                         ),
                         config={"width": "stretch"},
                     )
-                st.caption("Compare long-term growth in volume with stability or drift in average rating.")
+                st.caption(
+                    "Compare long-term growth in volume with stability or drift in average rating."
+                )
 
         st.subheader("Aggregations")
         au = interactions_eda_svc.agg_by_user()
@@ -244,7 +256,9 @@ def app():
         if not ar.empty:
             st.write("Top recipes (by #reviews):")
             st.dataframe(ar.head(10), width="stretch")
-        st.caption("Use these tables to identify heavy reviewers and highly discussed recipes.")
+        st.caption(
+            "Use these tables to identify heavy reviewers and highly discussed recipes."
+        )
 
     # =========================
     # 📄 Table (with filters)

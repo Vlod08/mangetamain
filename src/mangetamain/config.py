@@ -3,6 +3,7 @@
 This module defines paths, URLs, and version information used throughout
 the application. Modify GITHUB_RELEASE_BASE_URL after creating a release.
 """
+
 from pathlib import Path
 
 # -----------------------------------------------------------------------------
