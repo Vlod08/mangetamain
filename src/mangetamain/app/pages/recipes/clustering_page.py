@@ -124,16 +124,17 @@ def app() -> None:
     if "rating" in df_clust.columns:
         summary_cols.append("rating")
     if len(summary_cols) > 1:
-        agg_spec = {"cluster": "size"}
+        # Named aggregation to avoid ambiguous column names
+        agg_named = {"size": ("cluster", "size")}
         if "minutes" in summary_cols:
-            agg_spec["minutes"] = "median"
+            agg_named["minutes_median"] = ("minutes", "median")
         if "rating" in summary_cols:
-            agg_spec["rating"] = "mean"
+            agg_named["rating_mean"] = ("rating", "mean")
         clust_stats = (
             df_clust[summary_cols]
             .groupby("cluster", as_index=False)
-            .agg(agg_spec)
-            .rename(columns={"cluster": "cluster_id", "cluster": "size"})
+            .agg(**agg_named)
+            .rename(columns={"cluster": "cluster_id"})
         )
         st.subheader("Cluster profile (size & basic stats)")
         st.dataframe(clust_stats)
