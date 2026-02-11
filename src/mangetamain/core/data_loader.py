@@ -4,10 +4,10 @@ This module handles downloading, caching, and loading datasets from various
 sources including GitHub Releases, local files, and fallback to Kaggle.
 Designed for deployment scenarios where end-users don't have pre-existing data.
 """
+
 from __future__ import annotations
 
 import hashlib
-import os
 import shutil
 import tempfile
 from dataclasses import dataclass, field
@@ -142,7 +142,9 @@ def verify_checksum(filepath: Path, expected_checksum: str) -> bool:
         True if checksum matches, False otherwise.
     """
     if not expected_checksum:
-        logger.warning(f"No checksum provided for {filepath.name}, skipping verification")
+        logger.warning(
+            f"No checksum provided for {filepath.name}, skipping verification"
+        )
         return True
 
     actual = compute_sha256(filepath)
@@ -482,6 +484,7 @@ def _download_with_streamlit_progress(filename: str, dest_dir: Path) -> None:
     finally:
         # Clean up progress indicators after a short delay
         import time
+
         time.sleep(0.5)
         progress_bar.empty()
         status_text.empty()

@@ -8,6 +8,7 @@ to on-the-fly computation in the EDA service layer.
 All public loaders use ``@st.cache_data`` so the JSON is read at most
 once per Streamlit session.
 """
+
 from __future__ import annotations
 
 import json
@@ -28,6 +29,7 @@ logger = get_logger(__name__)
 # ---------------------------------------------------------------------------
 # Signature loaders
 # ---------------------------------------------------------------------------
+
 
 @st.cache_data(show_spinner=False)
 def load_country_signatures(
@@ -92,6 +94,7 @@ def load_season_signatures(
 # ---------------------------------------------------------------------------
 # Country / Season column detection
 # ---------------------------------------------------------------------------
+
 
 def has_country_season_columns(df) -> bool:
     """Return ``True`` when the DataFrame already contains the columns

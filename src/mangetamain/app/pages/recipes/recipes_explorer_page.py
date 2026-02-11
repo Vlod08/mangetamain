@@ -260,7 +260,9 @@ def app():
         st.subheader("Schema & Completeness")
         # buf = io.StringIO(); df_filtered.info(buf=buf); st.text(buf.getvalue())
         st.dataframe(DatasetLoader.compute_schema(df_filtered))
-        st.caption("Column types and presence. Use this to check structure and detect suspicious types.")
+        st.caption(
+            "Column types and presence. Use this to check structure and detect suspicious types."
+        )
 
         st.subheader("Missing Values")
         miss = recipes_eda_svc.na_counts()
@@ -269,7 +271,9 @@ def app():
         else:
             st.dataframe(miss)
             st.bar_chart(miss)
-            st.caption("Columns with many missing values may need cleaning or imputation.")
+            st.caption(
+                "Columns with many missing values may need cleaning or imputation."
+            )
 
         st.subheader("Duplicates")
         dups = recipes_eda_svc.duplicates()
@@ -281,12 +285,16 @@ def app():
                     st.write(f"Duplicates on {key.split('_')} : **{val}**")
                 else:
                     st.write(f"Duplicates (all columns) : **{val}**")
-            st.caption("High duplicate counts may indicate data ingestion issues or repeated entries.")
+            st.caption(
+                "High duplicate counts may indicate data ingestion issues or repeated entries."
+            )
 
         st.subheader("Descriptive Statistics & Cardinalities")
         st.dataframe(recipes_eda_svc.numeric_desc())
         st.dataframe(recipes_eda_svc.cardinalities())
-        st.caption("Use these tables to spot skewed distributions and very high-cardinality fields.")
+        st.caption(
+            "Use these tables to spot skewed distributions and very high-cardinality fields."
+        )
 
     # ---- Exploration ----
     with tab2:
@@ -314,7 +322,9 @@ def app():
                 px.line(byy, x="year", y="n", title="Recipes by Year"),
                 config={"width": "stretch"},
             )
-            st.caption("Volume of new recipes over time; look for growth or saturation.")
+            st.caption(
+                "Volume of new recipes over time; look for growth or saturation."
+            )
 
         top_ing = recipes_eda_svc.top_ingredients(30)
         if not top_ing.empty:
@@ -323,7 +333,9 @@ def app():
                 px.bar(top_ing.head(20), x="ingredient", y="count"),
                 config={"width": "stretch"},
             )
-            st.caption("Most frequently used ingredients; common pantry items tend to dominate.")
+            st.caption(
+                "Most frequently used ingredients; common pantry items tend to dominate."
+            )
 
         # Relationship between preparation time and complexity
         if {"minutes", "n_steps"}.issubset(df_filtered.columns):
@@ -341,7 +353,9 @@ def app():
                 title="Minutes vs steps (sample)",
             )
             st.plotly_chart(fig, config={"width": "stretch"})
-            st.caption("Each point is a recipe; diagonal patterns suggest a link between duration and complexity.")
+            st.caption(
+                "Each point is a recipe; diagonal patterns suggest a link between duration and complexity."
+            )
 
         # Ingredients breadth
         if "n_ingredients" in df_filtered.columns:

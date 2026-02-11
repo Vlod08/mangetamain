@@ -235,7 +235,10 @@ def app() -> None:
             else:
                 c3.metric("Average rating", "—")
 
-            if "date" in interactions_df.columns and interactions_df["date"].notna().any():
+            if (
+                "date" in interactions_df.columns
+                and interactions_df["date"].notna().any()
+            ):
                 dmin = interactions_df["date"].min()
                 dmax = interactions_df["date"].max()
                 dmin_disp = getattr(dmin, "date", lambda: dmin)()

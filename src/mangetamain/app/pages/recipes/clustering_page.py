@@ -109,7 +109,9 @@ def app() -> None:
         ),
         config={"width": "stretch"},
     )
-    st.caption("Each point is a recipe; clusters group recipes with similar vocabulary.")
+    st.caption(
+        "Each point is a recipe; clusters group recipes with similar vocabulary."
+    )
 
     st.subheader("Top terms per cluster")
     st.dataframe(recipes_text.top_terms_per_cluster(km, tfidf))
@@ -222,7 +224,9 @@ def app() -> None:
             ]
             neigh_df = neigh_df[["id", "score"] + [c for c in show_cols if c != "id"]]
             st.dataframe(neigh_df)
-            st.caption("Higher similarity scores indicate stronger ingredient overlap with the selected recipe.")
+            st.caption(
+                "Higher similarity scores indicate stronger ingredient overlap with the selected recipe."
+            )
 
     st.markdown("---")
 
@@ -306,7 +310,9 @@ def app() -> None:
                 ["id", "score"] + [c for c in use_cols if c != "id"]
             ]
             st.dataframe(neigh_df_t)
-            st.caption("Recipes with higher scores share more similar time-related tags.")
+            st.caption(
+                "Recipes with higher scores share more similar time-related tags."
+            )
 
     st.markdown("---")
 
@@ -396,7 +402,9 @@ def app() -> None:
                 ["id", "score"] + [c for c in show_cols_n if c != "id"]
             ]
             st.dataframe(neigh_df_n.fillna("—"))
-            st.caption("Use the score and nutrition columns to find nutritionally close alternatives.")
+            st.caption(
+                "Use the score and nutrition columns to find nutritionally close alternatives."
+            )
 
 
 if __name__ == "__main__":

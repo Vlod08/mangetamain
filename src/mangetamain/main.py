@@ -9,6 +9,7 @@ application. It handles:
 Usage:
     streamlit run src/mangetamain/main.py
 """
+
 from __future__ import annotations
 
 import time
@@ -234,7 +235,11 @@ def load_datasets_with_progress(
                 text_placeholder.text(f"✓ {thread.label.capitalize()} loaded")
 
                 if logger:
-                    rows = len(thread.return_value) if thread.return_value is not None else 0
+                    rows = (
+                        len(thread.return_value)
+                        if thread.return_value is not None
+                        else 0
+                    )
                     logger.info(f"Loaded {thread.label}: {rows:,} rows")
 
         time.sleep(0.3)

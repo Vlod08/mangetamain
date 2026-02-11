@@ -587,7 +587,10 @@ def app():
         c2.metric("Share of dataset", f"{share:.1%}")
     else:
         c2.metric("Share of dataset", "—")
-    if "rating" in df_country_season_filtered.columns and not df_country_season_filtered["rating"].dropna().empty:
+    if (
+        "rating" in df_country_season_filtered.columns
+        and not df_country_season_filtered["rating"].dropna().empty
+    ):
         c3.metric(
             "Average rating (selection)",
             f"{df_country_season_filtered['rating'].mean():.2f}",
@@ -606,7 +609,9 @@ def app():
             df_country_season,
             None if selected_country == default_country_name else selected_country,
         )
-        st.caption("Bubble size is proportional to number of recipes; click a country to focus the analysis.")
+        st.caption(
+            "Bubble size is proportional to number of recipes; click a country to focus the analysis."
+        )
 
         st.divider()
 
@@ -646,7 +651,9 @@ def app():
                     selected_country,
                     top_n_to_display,
                 )
-                st.caption("Points further to the top-right are both frequent and highly specific to the selected country.")
+                st.caption(
+                    "Points further to the top-right are both frequent and highly specific to the selected country."
+                )
 
     with tab2:
         if selected_season == default_season_name:
@@ -663,7 +670,9 @@ def app():
                 )
             with right:
                 display_seasonal_pie(df_country_season)
-                st.caption("Shows how recipes are distributed across seasons in the current dataset.")
+                st.caption(
+                    "Shows how recipes are distributed across seasons in the current dataset."
+                )
 
 
 if __name__ == "__main__":

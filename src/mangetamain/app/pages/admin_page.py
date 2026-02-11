@@ -32,7 +32,10 @@ if "recipes" in st.session_state or "interactions" in st.session_state:
         else:
             st.metric("Recipes loaded", "No")
     with col_i:
-        if "interactions" in st.session_state and st.session_state["interactions"] is not None:
+        if (
+            "interactions" in st.session_state
+            and st.session_state["interactions"] is not None
+        ):
             df_i = st.session_state["interactions"]
             st.metric("Interactions loaded", f"{len(df_i):,} rows")
         else:
