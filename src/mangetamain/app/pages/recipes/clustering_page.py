@@ -1,24 +1,18 @@
 from __future__ import annotations
 
+import numpy as np
 import pandas as pd
-import streamlit as st
 import plotly.express as px
+import streamlit as st
 
 from mangetamain.app.app_utils.ui import use_global_ui
-from mangetamain.core.dataset import RecipesDataset
 from mangetamain.core.recipes_eda import RecipesEDAService
 
 # our 4 helpers
-from mangetamain.core.clustering import clustering_recipes as recipes_text
 from mangetamain.core.clustering import clustering_ingredients as ingredients
-from mangetamain.core.clustering import clustering_time_tags as time_tags
 from mangetamain.core.clustering import clustering_nutrivalues as nutrivalues
-
-
-@st.cache_resource(show_spinner=True)
-def _load_recipes_df() -> pd.DataFrame:
-    ds = RecipesDataset()
-    return ds.load().copy()
+from mangetamain.core.clustering import clustering_recipes as recipes_text
+from mangetamain.core.clustering import clustering_time_tags as time_tags
 
 
 def app() -> None:
@@ -78,14 +72,34 @@ def app() -> None:
         return recipes_text.build_tfidf_kmeans(corpus, k=k, maxf=maxf)
 
     km, tfidf = _fit_text_model(df["text"], k, maxf)
-    df_clust = recipes_text.assign_clusters(df, tfidf, km, text_col="text")
 
-    XY = recipes_text.compute_2d(tfidf, df_clust["text"])
+    @st.cache_data(show_spinner="Assigning clusters…")
+    def _assign_and_project(
+        _tfidf, _km, text_series: pd.Series, k: int, maxf: int
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """Return (cluster_labels, XY_2d) — both are numpy arrays.
+
+        ``k`` and ``maxf`` are included so that the Streamlit cache
+        invalidates whenever the model hyper-parameters change (the sklearn
+        objects themselves are unhashable, hence the leading underscore).
+        """
+        X = _tfidf.transform(text_series.astype(str))
+        labels = _km.predict(X)
+        from sklearn.decomposition import TruncatedSVD
+
+        svd = TruncatedSVD(n_components=2, random_state=42)
+        coords = svd.fit_transform(X)
+        return labels, coords
+
+    labels, XY = _assign_and_project(tfidf, km, df["text"], k, maxf)
+    df_clust = df.copy()
+    df_clust["cluster"] = labels
     df_clust["x"], df_clust["y"] = XY[:, 0], XY[:, 1]
 
+    scatter_n = min(4000, len(df_clust))
     st.plotly_chart(
         px.scatter(
-            df_clust.sample(min(4000, len(df_clust))),
+            df_clust.sample(scatter_n, random_state=42),
             x="x",
             y="y",
             color="cluster",
@@ -95,9 +109,33 @@ def app() -> None:
         ),
         config={"width": "stretch"},
     )
+    st.caption("Each point is a recipe; clusters group recipes with similar vocabulary.")
 
     st.subheader("Top terms per cluster")
     st.dataframe(recipes_text.top_terms_per_cluster(km, tfidf))
+    st.caption("Top-weighted terms help interpret what each text cluster represents.")
+
+    # Simple per-cluster summary
+    summary_cols = ["cluster"]
+    if "minutes" in df_clust.columns:
+        summary_cols.append("minutes")
+    if "rating" in df_clust.columns:
+        summary_cols.append("rating")
+    if len(summary_cols) > 1:
+        agg_spec = {"cluster": "size"}
+        if "minutes" in summary_cols:
+            agg_spec["minutes"] = "median"
+        if "rating" in summary_cols:
+            agg_spec["rating"] = "mean"
+        clust_stats = (
+            df_clust[summary_cols]
+            .groupby("cluster", as_index=False)
+            .agg(agg_spec)
+            .rename(columns={"cluster": "cluster_id", "cluster": "size"})
+        )
+        st.subheader("Cluster profile (size & basic stats)")
+        st.dataframe(clust_stats)
+        st.caption("Compare typical duration and rating across clusters.")
 
     st.markdown("---")
 
@@ -184,6 +222,7 @@ def app() -> None:
             ]
             neigh_df = neigh_df[["id", "score"] + [c for c in show_cols if c != "id"]]
             st.dataframe(neigh_df)
+            st.caption("Higher similarity scores indicate stronger ingredient overlap with the selected recipe.")
 
     st.markdown("---")
 
@@ -267,6 +306,7 @@ def app() -> None:
                 ["id", "score"] + [c for c in use_cols if c != "id"]
             ]
             st.dataframe(neigh_df_t)
+            st.caption("Recipes with higher scores share more similar time-related tags.")
 
     st.markdown("---")
 
@@ -356,6 +396,7 @@ def app() -> None:
                 ["id", "score"] + [c for c in show_cols_n if c != "id"]
             ]
             st.dataframe(neigh_df_n.fillna("—"))
+            st.caption("Use the score and nutrition columns to find nutritionally close alternatives.")
 
 
 if __name__ == "__main__":

@@ -1,18 +1,24 @@
 # app/pages/recipes/country_season_page.py
 from __future__ import annotations
-import streamlit as st
-from streamlit_lottie import st_lottie
-from wordcloud import WordCloud
+
+import time
+
 import matplotlib.pyplot as plt
 import pandas as pd
-from streamlit_folium import st_folium
-import time
 import plotly.express as px
+import streamlit as st
+from streamlit_folium import st_folium
+from streamlit_lottie import st_lottie
+from wordcloud import WordCloud
 
 from mangetamain.app.app_utils.ui import use_global_ui
-from mangetamain.core.recipes_eda import RecipesEDAService
-
 from mangetamain.core.map_builder.map import BubbleMapFolium
+from mangetamain.core.precomputed import (
+    has_country_season_columns,
+    load_country_signatures,
+    load_season_signatures,
+)
+from mangetamain.core.recipes_eda import RecipesEDAService
 from mangetamain.core.utils.utils import load_lottie
 
 
@@ -30,8 +36,33 @@ def format_time(start_time: float, end_time: float) -> str:
 
 def fetch_country_season_animation(
     recipes_eda_svc: RecipesEDAService, df: pd.DataFrame
-):
-    # Placeholders
+) -> pd.DataFrame:
+    """Build or reuse the country/season enriched DataFrame.
+
+    When the underlying parquet already contains ``country`` and ``season``
+    columns (produced by ``scripts/prepare_data.py``), we skip the expensive
+    runtime enrichment entirely and just filter rows that have data.
+
+    Falls back to the full pipeline only when those columns are missing.
+    """
+    # Fast path: preprocessed parquet already has the columns
+    if has_country_season_columns(df):
+        df_cs = df[
+            (df["country"].ne("") & df["country"].notna())
+            | (df["season"].ne("") & df["season"].notna())
+        ].copy()
+
+        # Ensure continent column exists (renamed from 'region' during preprocessing)
+        if "continent" not in df_cs.columns and "region" in df_cs.columns:
+            df_cs.rename(columns={"region": "continent"}, inplace=True)
+
+        st.toast(
+            "Country & season data loaded from preprocessed dataset",
+            icon=":material/thumb_up:",
+        )
+        return df_cs
+
+    # Slow path: compute on the fly (CSV fallback or older parquet)
     lottie_placeholder = st.empty()
     text_placeholder = st.empty()
     progress_placeholder = st.empty()
@@ -40,64 +71,75 @@ def fetch_country_season_animation(
     with lottie_placeholder:
         st_lottie(lottie, height=200, speed=1, loop=True)
 
-    text_placeholder.text("Fetching country and season columns...")
+    text_placeholder.text("Fetching country and season columns…")
     progress_placeholder.progress(0)
 
     start_time = time.time()
     df_country_season = recipes_eda_svc.fetch_country_season(df)
     if "country_handler" not in st.session_state:
         st.session_state["country_handler"] = recipes_eda_svc.country_handler
-    end_time = time.time()
+    elapsed = time.time() - start_time
 
     progress_placeholder.progress(100)
 
-    formatted = format_time(start_time, end_time)
-
-    # --- Replace loading elements with success message ---
     lottie_placeholder.empty()
     text_placeholder.empty()
     progress_placeholder.empty()
     st.toast(
-        f"Country and season columns added ({formatted})",
+        f"Country and season columns added ({format_time(0, elapsed)})",
         icon=":material/thumb_up:",
-        duration=5,
     )
 
     return df_country_season
 
 
-def compute_country_signatures_animation(df: pd.DataFrame):
+def compute_country_signatures_animation(
+    df: pd.DataFrame,
+) -> tuple[dict, dict] | None:
+    """Load precomputed country signatures, falling back to TF-IDF computation."""
+    # Fast path: precomputed JSON exists
+    precomputed = load_country_signatures()
+    if precomputed is not None:
+        st.toast(
+            "Country signatures loaded from cache",
+            icon=":material/thumb_up:",
+        )
+        return precomputed
+
+    # Slow path: compute on the fly
     start_time = time.time()
     signatures_country = RecipesEDAService.get_signatures_countries(df, top_n=MAX_TOP_N)
-    end_time = time.time()
+    elapsed = time.time() - start_time
 
-    formatted = format_time(start_time, end_time)
-
-    # --- Replace loading elements with success message ---
     st.toast(
-        f"Country signatures computed ({formatted})",
+        f"Country signatures computed ({format_time(0, elapsed)})",
         icon=":material/thumb_up:",
-        duration=5,
     )
-
     return signatures_country
 
 
-def compute_season_signatures_animation(df: pd.DataFrame):
+def compute_season_signatures_animation(
+    df: pd.DataFrame,
+) -> tuple[dict, dict] | None:
+    """Load precomputed season signatures, falling back to TF-IDF computation."""
+    # Fast path: precomputed JSON exists
+    precomputed = load_season_signatures()
+    if precomputed is not None:
+        st.toast(
+            "Season signatures loaded from cache",
+            icon=":material/thumb_up:",
+        )
+        return precomputed
 
+    # Slow path: compute on the fly
     start_time = time.time()
     signatures_season = RecipesEDAService.get_signatures_seasons(df, top_n=MAX_TOP_N)
-    end_time = time.time()
+    elapsed = time.time() - start_time
 
-    formatted = format_time(start_time, end_time)
-
-    # --- Replace loading elements with success message ---
     st.toast(
-        f"Season signatures computed ({formatted})",
+        f"Season signatures computed ({format_time(0, elapsed)})",
         icon=":material/thumb_up:",
-        duration=5,
     )
-
     return signatures_season
 
 
@@ -533,6 +575,25 @@ def app():
         else df_country_season_filtered
     )
     st.dataframe(df_country_season_filtered.head(5))
+    st.caption("Sample of recipes matching the current country/season selection.")
+
+    # Quick KPIs on the current selection
+    total_recipes = len(df_country_season)
+    sel_recipes = len(df_country_season_filtered)
+    c1, c2, c3 = st.columns(3)
+    c1.metric("Recipes in selection", f"{sel_recipes:,}")
+    if total_recipes:
+        share = sel_recipes / total_recipes
+        c2.metric("Share of dataset", f"{share:.1%}")
+    else:
+        c2.metric("Share of dataset", "—")
+    if "rating" in df_country_season_filtered.columns and not df_country_season_filtered["rating"].dropna().empty:
+        c3.metric(
+            "Average rating (selection)",
+            f"{df_country_season_filtered['rating'].mean():.2f}",
+        )
+    else:
+        c3.metric("Average rating (selection)", "—")
 
     # Tabs
     st.header("Signature Ingredients")
@@ -545,6 +606,7 @@ def app():
             df_country_season,
             None if selected_country == default_country_name else selected_country,
         )
+        st.caption("Bubble size is proportional to number of recipes; click a country to focus the analysis.")
 
         st.divider()
 
@@ -584,6 +646,7 @@ def app():
                     selected_country,
                     top_n_to_display,
                 )
+                st.caption("Points further to the top-right are both frequent and highly specific to the selected country.")
 
     with tab2:
         if selected_season == default_season_name:
@@ -600,6 +663,7 @@ def app():
                 )
             with right:
                 display_seasonal_pie(df_country_season)
+                st.caption("Shows how recipes are distributed across seasons in the current dataset.")
 
 
 if __name__ == "__main__":

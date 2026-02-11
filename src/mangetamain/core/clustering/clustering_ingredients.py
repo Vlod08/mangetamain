@@ -4,6 +4,7 @@ from __future__ import annotations
 from typing import Optional, Any
 import ast
 
+import numpy as np
 import pandas as pd
 from sklearn.feature_extraction.text import CountVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
@@ -13,9 +14,9 @@ from mangetamain.core.dataset import RecipesDataset  # <— new import
 
 def _ings_to_plaintext(ings: Any) -> str:
     """Normalize an 'ingredients' cell into a single lowercase string."""
-    if isinstance(ings, (list, tuple)):
+    if isinstance(ings, (list, tuple, np.ndarray)):
         return " ".join(str(t).strip().lower() for t in ings if t)
-    if pd.isna(ings):
+    if pd.api.types.is_scalar(ings) and pd.isna(ings):
         return ""
     if isinstance(ings, str):
         # try "['salt', 'pepper']"

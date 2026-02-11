@@ -20,6 +20,8 @@ from mangetamain.config import (
     INTERACTIONS_PARQUET,
     DB_NAME,
     COUNTRIES_FILE,
+    RECIPES_SAMPLE_PARQUET, 
+    INTERACTIONS_SAMPLE_PARQUET,
 )
 from mangetamain.core.utils.string_utils import (
     extract_list_strings,
@@ -114,37 +116,54 @@ class DatasetLoader(ABC):
     def load_files(
         data_name: str, data_dir: Path | None, _logger: logging.Logger
     ) -> pd.DataFrame:
-        """Load dataset from CSV or Parquet files."""
+        """Load dataset from CSV or Parquet files.
+
+        Preference order:
+        - Full Parquet file (recipes.parquet / interactions.parquet)
+        - Sample Parquet file (recipes_sample.parquet / interactions_sample.parquet)
+        - Raw CSV fallback
+        """
         _logger.info(f"Attempting to load {data_name} dataset...")
+
         if data_name == "recipes":
             if data_dir:
-                parquet_path = data_dir / RECIPES_PARQUET
+                full_parquet = data_dir / RECIPES_PARQUET
+                sample_parquet = data_dir / RECIPES_SAMPLE_PARQUET
                 raw_path = data_dir / RECIPES_CSV
             else:
-                parquet_path = RECIPES_PARQUET_DATA_PATH
+                full_parquet = RECIPES_PARQUET_DATA_PATH
+                sample_parquet = DATA_DIR / RECIPES_SAMPLE_PARQUET
                 raw_path = RECIPES_RAW_DATA_PATH
         elif data_name == "interactions":
             if data_dir:
-                parquet_path = data_dir / INTERACTIONS_PARQUET
+                full_parquet = data_dir / INTERACTIONS_PARQUET
+                sample_parquet = data_dir / INTERACTIONS_SAMPLE_PARQUET
                 raw_path = data_dir / INTERACTIONS_CSV
             else:
-                parquet_path = INTERACTIONS_PARQUET_DATA_PATH
-            raw_path = INTERACTIONS_RAW_DATA_PATH
+                full_parquet = INTERACTIONS_PARQUET_DATA_PATH
+                sample_parquet = DATA_DIR / INTERACTIONS_SAMPLE_PARQUET
+                raw_path = INTERACTIONS_RAW_DATA_PATH
         else:
             raise ValueError(f"Unknown data_name: {data_name}")
 
-        if parquet_path.exists():
-            _logger.info(f"Loading {data_name} from {parquet_path}...")
-            return pd.read_parquet(parquet_path)
+        if full_parquet.exists():
+            _logger.info(f"Loading {data_name} from full Parquet {full_parquet}...")
+            return pd.read_parquet(full_parquet)
+
+        if sample_parquet.exists():
+            _logger.info(
+                f"Loading {data_name} from sampled Parquet {sample_parquet} (lightweight dataset)..."
+            )
+            return pd.read_parquet(sample_parquet)
 
         if raw_path.exists():
             _logger.info(f"Loading {data_name} from {raw_path}...")
             return pd.read_csv(raw_path)
 
         _logger.error(
-            f"Failed to load {data_name}: {parquet_path} or {raw_path} not found"
+            f"Failed to load {data_name}: {full_parquet} or {raw_path} not found"
         )
-        raise FileNotFoundError(f"Not found: {parquet_path} or {raw_path}")
+        raise FileNotFoundError(f"Not found: {full_parquet} or {raw_path}")
 
     @staticmethod
     def load_db(
@@ -212,6 +231,7 @@ class DatasetLoader(ABC):
 
     def load(self, data_dir: Path | None = None, preprocess: bool = True) -> None:
         """Load the dataset into self.df.
+
         Args:
             data_dir (Path | None): The directory path to load the dataset from.
             preprocess (bool): Whether to preprocess the dataset after loading.
@@ -220,10 +240,36 @@ class DatasetLoader(ABC):
         df = DatasetLoader.load_dataset(
             table=self.table, data_dir=data_dir, _logger=self.logger
         )
-        if preprocess:
+        if preprocess and self._needs_preprocessing(df):
             df = self.preprocess(df)
         self.df = df
         return df
+
+    @staticmethod
+    def _needs_preprocessing(df: pd.DataFrame) -> bool:
+        """Return ``True`` when the DataFrame still requires preprocessing.
+
+        Parquet files produced by ``scripts/prepare_data.py`` already contain
+        fully preprocessed data (list columns are native Python/NumPy objects,
+        not string representations).  Re-processing them would crash in the
+        string utilities that expect ``str`` input.
+
+        Heuristic: pick the first non-null value of a known list column
+        (``tags`` or ``ingredients``). If it is already a list / ndarray the
+        data has been preprocessed; if it is a ``str`` it still needs parsing.
+        """
+        for col in ("tags", "ingredients", "steps"):
+            if col not in df.columns:
+                continue
+            sample = df[col].dropna()
+            if sample.empty:
+                continue
+            first = sample.iloc[0]
+            if isinstance(first, (list, tuple, np.ndarray)):
+                # Native container → already preprocessed (Parquet path)
+                return False
+        # All string representations or no list columns → needs preprocessing
+        return True
 
     # ---- Preprocessing Methods ----
     def preprocess(self, df: pd.DataFrame) -> pd.DataFrame:

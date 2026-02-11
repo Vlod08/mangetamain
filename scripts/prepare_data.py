@@ -28,7 +28,13 @@ sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
 import pandas as pd
 
-from mangetamain.config import DATA_DIR, INTERACTIONS_PARQUET, RECIPES_PARQUET
+from mangetamain.config import (
+    DATA_DIR,
+    INTERACTIONS_PARQUET,
+    INTERACTIONS_SAMPLE_PARQUET,
+    RECIPES_PARQUET,
+    RECIPES_SAMPLE_PARQUET,
+)
 from mangetamain.core.app_logging import get_logger, setup_logging
 from mangetamain.core.dataset import InteractionsDataset, RecipesDataset
 from mangetamain.core.handlers.country_handler import CountryHandler
@@ -71,6 +77,7 @@ def preprocess_recipes(
     input_dir: Path,
     output_dir: Path,
     countries_file: Path,
+    sample_frac: float = 0.2,
 ) -> tuple[pd.DataFrame, dict]:
     """Preprocess recipes dataset with all derived columns.
 
@@ -87,7 +94,7 @@ def preprocess_recipes(
     logger.info("=" * 60)
 
     start_time = time.time()
-    metadata = {"recipes": {}}
+    metadata = {"recipes": {}, "recipes_sample": {}}
 
     # Step 1: Load and basic preprocessing
     logger.info("Step 1/4: Loading and basic preprocessing...")
@@ -144,19 +151,42 @@ def preprocess_recipes(
     logger.info("Step 4/4: Exporting to Parquet...")
     step_start = time.time()
 
-    output_path = output_dir / RECIPES_PARQUET
-    df_final.to_parquet(output_path, index=False, compression="snappy")
+    full_path = output_dir / RECIPES_PARQUET
+    df_final.to_parquet(full_path, index=False, compression="snappy")
 
-    file_size = output_path.stat().st_size
-    metadata["recipes"]["output_file"] = str(output_path.name)
-    metadata["recipes"]["output_size_bytes"] = file_size
-    metadata["recipes"]["checksum_sha256"] = compute_sha256(output_path)
+    full_size = full_path.stat().st_size
+    metadata["recipes"]["output_file"] = str(full_path.name)
+    metadata["recipes"]["output_size_bytes"] = full_size
+    metadata["recipes"]["checksum_sha256"] = compute_sha256(full_path)
     metadata["recipes"]["final_rows"] = len(df_final)
 
     logger.info(
-        f"  Exported to {output_path.name} ({format_size(file_size)}) "
+        f"  Exported full dataset to {full_path.name} ({format_size(full_size)}) "
         f"in {format_duration(time.time() - step_start)}"
     )
+
+    # Also create a sampled, lightweight version for fast evaluation / downloads
+    if 0 < sample_frac < 1.0:
+        sample_step_start = time.time()
+        n_sample = max(1, int(len(df_final) * sample_frac))
+        logger.info(
+            f"Creating sampled recipes dataset ({sample_frac:.0%}, ~{n_sample:,} rows)..."
+        )
+
+        df_sample = df_final.sample(frac=sample_frac, random_state=42)
+        sample_path = output_dir / RECIPES_SAMPLE_PARQUET
+        df_sample.to_parquet(sample_path, index=False, compression="snappy")
+
+        sample_size = sample_path.stat().st_size
+        metadata["recipes_sample"]["output_file"] = str(sample_path.name)
+        metadata["recipes_sample"]["output_size_bytes"] = sample_size
+        metadata["recipes_sample"]["checksum_sha256"] = compute_sha256(sample_path)
+        metadata["recipes_sample"]["final_rows"] = len(df_sample)
+
+        logger.info(
+            f"  Exported sample dataset to {sample_path.name} "
+            f"({format_size(sample_size)}) in {format_duration(time.time() - sample_step_start)}"
+        )
 
     total_time = time.time() - start_time
     metadata["recipes"]["processing_time_seconds"] = round(total_time, 2)
@@ -168,6 +198,7 @@ def preprocess_recipes(
 def preprocess_interactions(
     input_dir: Path,
     output_dir: Path,
+    sample_frac: float = 0.2,
 ) -> tuple[pd.DataFrame, dict]:
     """Preprocess interactions dataset.
 
@@ -183,7 +214,7 @@ def preprocess_interactions(
     logger.info("=" * 60)
 
     start_time = time.time()
-    metadata = {"interactions": {}}
+    metadata = {"interactions": {}, "interactions_sample": {}}
 
     # Step 1: Load and preprocess
     logger.info("Step 1/2: Loading and preprocessing...")
@@ -202,19 +233,42 @@ def preprocess_interactions(
     logger.info("Step 2/2: Exporting to Parquet...")
     step_start = time.time()
 
-    output_path = output_dir / INTERACTIONS_PARQUET
-    df.to_parquet(output_path, index=False, compression="snappy")
+    full_path = output_dir / INTERACTIONS_PARQUET
+    df.to_parquet(full_path, index=False, compression="snappy")
 
-    file_size = output_path.stat().st_size
-    metadata["interactions"]["output_file"] = str(output_path.name)
-    metadata["interactions"]["output_size_bytes"] = file_size
-    metadata["interactions"]["checksum_sha256"] = compute_sha256(output_path)
+    full_size = full_path.stat().st_size
+    metadata["interactions"]["output_file"] = str(full_path.name)
+    metadata["interactions"]["output_size_bytes"] = full_size
+    metadata["interactions"]["checksum_sha256"] = compute_sha256(full_path)
     metadata["interactions"]["final_rows"] = len(df)
 
     logger.info(
-        f"  Exported to {output_path.name} ({format_size(file_size)}) "
+        f"  Exported full dataset to {full_path.name} ({format_size(full_size)}) "
         f"in {format_duration(time.time() - step_start)}"
     )
+
+    # Also create a sampled, lightweight version for fast evaluation / downloads
+    if 0 < sample_frac < 1.0:
+        sample_step_start = time.time()
+        n_sample = max(1, int(len(df) * sample_frac))
+        logger.info(
+            f"Creating sampled interactions dataset ({sample_frac:.0%}, ~{n_sample:,} rows)..."
+        )
+
+        df_sample = df.sample(frac=sample_frac, random_state=42)
+        sample_path = output_dir / INTERACTIONS_SAMPLE_PARQUET
+        df_sample.to_parquet(sample_path, index=False, compression="snappy")
+
+        sample_size = sample_path.stat().st_size
+        metadata["interactions_sample"]["output_file"] = str(sample_path.name)
+        metadata["interactions_sample"]["output_size_bytes"] = sample_size
+        metadata["interactions_sample"]["checksum_sha256"] = compute_sha256(sample_path)
+        metadata["interactions_sample"]["final_rows"] = len(df_sample)
+
+        logger.info(
+            f"  Exported sample dataset to {sample_path.name} "
+            f"({format_size(sample_size)}) in {format_duration(time.time() - sample_step_start)}"
+        )
 
     total_time = time.time() - start_time
     metadata["interactions"]["processing_time_seconds"] = round(total_time, 2)
@@ -324,6 +378,7 @@ def write_checksums(output_dir: Path, metadata: dict) -> None:
     checksums_path = output_dir / "checksums.sha256"
 
     with open(checksums_path, "w", encoding="utf-8") as f:
+        # Full datasets
         if "recipes" in metadata and "checksum_sha256" in metadata["recipes"]:
             f.write(
                 f"{metadata['recipes']['checksum_sha256']}  "
@@ -333,6 +388,18 @@ def write_checksums(output_dir: Path, metadata: dict) -> None:
             f.write(
                 f"{metadata['interactions']['checksum_sha256']}  "
                 f"{metadata['interactions']['output_file']}\n"
+            )
+
+        # Sampled datasets
+        if "recipes_sample" in metadata and "checksum_sha256" in metadata["recipes_sample"]:
+            f.write(
+                f"{metadata['recipes_sample']['checksum_sha256']}  "
+                f"{metadata['recipes_sample']['output_file']}\n"
+            )
+        if "interactions_sample" in metadata and "checksum_sha256" in metadata["interactions_sample"]:
+            f.write(
+                f"{metadata['interactions_sample']['checksum_sha256']}  "
+                f"{metadata['interactions_sample']['output_file']}\n"
             )
 
     logger.info(f"Wrote checksums to {checksums_path}")
@@ -420,7 +487,7 @@ After running, upload the output files to a GitHub Release:
     all_metadata = {}
 
     try:
-        # Preprocess recipes
+        # Preprocess recipes (full + sample)
         df_recipes, recipes_meta = preprocess_recipes(
             args.input_dir,
             args.output_dir,
@@ -429,7 +496,7 @@ After running, upload the output files to a GitHub Release:
         all_metadata.update(recipes_meta)
         print()
 
-        # Preprocess interactions
+        # Preprocess interactions (full + sample)
         _, interactions_meta = preprocess_interactions(
             args.input_dir,
             args.output_dir,

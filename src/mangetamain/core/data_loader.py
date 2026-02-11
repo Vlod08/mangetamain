@@ -17,14 +17,19 @@ from typing import Callable
 import pandas as pd
 import requests
 import streamlit as st
+from streamlit_lottie import st_lottie
 
 from mangetamain.config import (
+    DATA_CHECKSUMS,
     DATA_DIR,
     GITHUB_RELEASE_BASE_URL,
     INTERACTIONS_PARQUET,
+    INTERACTIONS_SAMPLE_PARQUET,
     RECIPES_PARQUET,
+    RECIPES_SAMPLE_PARQUET,
 )
 from mangetamain.core.app_logging import get_logger
+from mangetamain.core.utils.utils import load_lottie
 
 logger = get_logger(__name__)
 
@@ -35,8 +40,12 @@ logger = get_logger(__name__)
 
 # Expected file sizes for progress estimation (approximate, in bytes)
 EXPECTED_SIZES = {
-    RECIPES_PARQUET: 25 * 1024 * 1024,  # ~25MB
-    INTERACTIONS_PARQUET: 50 * 1024 * 1024,  # ~50MB
+    # Full datasets
+    RECIPES_PARQUET: 110 * 1024 * 1024,  # ~110 MB
+    INTERACTIONS_PARQUET: 190 * 1024 * 1024,  # ~190 MB
+    # Sampled datasets (lighter)
+    RECIPES_SAMPLE_PARQUET: 25 * 1024 * 1024,  # ~25 MB
+    INTERACTIONS_SAMPLE_PARQUET: 40 * 1024 * 1024,  # ~40 MB
 }
 
 # Chunk size for streaming downloads
@@ -301,8 +310,16 @@ def check_local_data(data_dir: Path | None = None) -> dict[str, bool]:
     data_dir = Path(data_dir)
 
     return {
-        "recipes_parquet": (data_dir / RECIPES_PARQUET).exists(),
-        "interactions_parquet": (data_dir / INTERACTIONS_PARQUET).exists(),
+        # A dataset is considered "parquet-available" if either the full or
+        # the sampled variant is present locally.
+        "recipes_parquet": (
+            (data_dir / RECIPES_PARQUET).exists()
+            or (data_dir / RECIPES_SAMPLE_PARQUET).exists()
+        ),
+        "interactions_parquet": (
+            (data_dir / INTERACTIONS_PARQUET).exists()
+            or (data_dir / INTERACTIONS_SAMPLE_PARQUET).exists()
+        ),
         "recipes_csv": (data_dir / "RAW_recipes.csv").exists(),
         "interactions_csv": (data_dir / "RAW_interactions.csv").exists(),
     }
@@ -375,14 +392,16 @@ def ensure_data_available(data_dir: Path | None = None) -> dict[str, Path]:
 
     # Check what needs downloading
     if sources["recipes"] == "download":
-        files_to_download.append(("recipes", RECIPES_PARQUET))
+        # Download the lighter sampled dataset by default for a faster first run
+        files_to_download.append(("recipes", RECIPES_SAMPLE_PARQUET))
     elif sources["recipes"] == "parquet":
         paths["recipes"] = data_dir / RECIPES_PARQUET
     else:
         paths["recipes"] = data_dir / "RAW_recipes.csv"
 
     if sources["interactions"] == "download":
-        files_to_download.append(("interactions", INTERACTIONS_PARQUET))
+        # Download the lighter sampled dataset by default for a faster first run
+        files_to_download.append(("interactions", INTERACTIONS_SAMPLE_PARQUET))
     elif sources["interactions"] == "parquet":
         paths["interactions"] = data_dir / INTERACTIONS_PARQUET
     else:
@@ -395,9 +414,23 @@ def ensure_data_available(data_dir: Path | None = None) -> dict[str, Path]:
             "This only happens once. Files will be cached for future runs."
         )
 
+        # Show the same Lottie animation used during data loading
+        # while we fetch the parquet files from GitHub Releases.
+        lottie_placeholder = st.empty()
+        try:
+            lottie = load_lottie()
+            with lottie_placeholder:
+                st_lottie(lottie, height=200, speed=1, loop=True)
+        except Exception:
+            # Animation is optional; fall back silently if anything goes wrong.
+            pass
+
         for dataset_name, filename in files_to_download:
             _download_with_streamlit_progress(filename, data_dir)
             paths[dataset_name] = data_dir / filename
+
+        # Remove the animation once everything is downloaded
+        lottie_placeholder.empty()
 
         st.success("✅ All data files downloaded successfully!")
 
@@ -434,6 +467,7 @@ def _download_with_streamlit_progress(filename: str, dest_dir: Path) -> None:
             filename=filename,
             dest_dir=dest_dir,
             progress_callback=update_progress,
+            checksum=DATA_CHECKSUMS.get(filename),
         )
     except DataDownloadError as e:
         progress_bar.empty()

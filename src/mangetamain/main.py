@@ -45,6 +45,12 @@ def create_navigation() -> st.navigation:
     pages_dir = ROOT_DIR / "src" / "mangetamain" / "app" / "pages"
 
     # Define all application pages
+    index_page = st.Page(
+        pages_dir / "index_page.py",
+        title="Index & Guide",
+        icon="📚",
+        url_path="/index",
+    )
     home_page = st.Page(
         pages_dir / "home_page.py",
         title="Home",
@@ -98,7 +104,7 @@ def create_navigation() -> st.navigation:
     # Organize pages into navigation groups
     navigation = st.navigation(
         {
-            "Main Menu": [home_page, admin_page, about_page],
+            "Main Menu": [home_page, index_page, admin_page, about_page],
             "Recipes": [recipes_explorer, country_season, clustering],
             "Interactions": [interactions_explorer, interactions_analysis],
         },
