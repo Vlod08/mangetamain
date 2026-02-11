@@ -50,14 +50,13 @@ def app():
             "Year range", min_year, max_year, value=(min_year, max_year)
         )
 
-    df_filtered = interactions_eda_svc.apply_filters(
+    # apply_filters_inplace updates ds.df AND text_features together,
+    # avoiding a second expensive compute_text_features() call.
+    df_filtered = interactions_eda_svc.apply_filters_inplace(
         rating_range=rating_range,
         review_len_range=review_len_range,
         year_range=year_range,
     )
-
-    # Reload the service with filtered data so downstream methods reflect filters
-    interactions_eda_svc.load(df_filtered, preprocess=False)
 
     # =========================
     # KPIs header
@@ -76,6 +75,24 @@ def app():
     # 🧹 Quality (all based on df_filtered)
     # =========================
     with tabs[0]:
+        st.info(
+            "Statistics on this page are computed on the **preprocessed** interactions dataset. "
+            "Initial cleaning (types, obvious duplicates, some missing values) was applied upstream, "
+            "so these quality indicators describe the cleaned data rather than the raw CSV."
+        )
+
+        # High-level completeness KPIs on the filtered view
+        if not df_filtered.empty:
+            total_cells = df_filtered.shape[0] * df_filtered.shape[1]
+            na_total = int(df_filtered.isna().sum().sum())
+            completeness = 0.0 if total_cells == 0 else 1.0 - na_total / total_cells
+            rows_with_na = int(df_filtered.isna().any(axis=1).sum())
+
+            k1, k2, k3 = st.columns(3)
+            k1.metric("Rows", f"{len(df_filtered):,}")
+            k2.metric("Global completeness", f"{completeness:.1%}")
+            k3.metric("Rows with any NA", f"{rows_with_na:,}")
+
         st.subheader("Schema")
         st.dataframe(DatasetLoader.compute_schema(df_filtered), width="stretch")
 
@@ -100,6 +117,9 @@ def app():
             )
             st.dataframe(miss_df, width="stretch")
             st.bar_chart(miss_df.set_index("column")["n_na"])
+            st.caption(
+                "Columns with many missing values are candidates for cleaning or imputation."
+            )
         else:
             st.write("—")
 
@@ -113,6 +133,9 @@ def app():
             for key, val in dups.items():
                 label = " ".join(key.split("_")) if key != "full" else "all columns"
                 st.write(f"Duplicates on {label}: **{val}**")
+            st.caption(
+                "High duplicate counts may indicate repeated entries or ingestion issues."
+            )
 
         st.subheader("Descriptive Statistics & Cardinalities")
         c1, c2 = st.columns(2)
@@ -120,6 +143,9 @@ def app():
             st.dataframe(interactions_eda_svc.desc_numeric(), width="stretch")
         with c2:
             st.dataframe(interactions_eda_svc.cardinalities(), width="stretch")
+        st.caption(
+            "Use these tables to spot skewed distributions and very high-cardinality identifiers."
+        )
 
     # =========================
     # 📊 Exploration
@@ -133,12 +159,16 @@ def app():
                     px.bar(h, x="left", y="count", title="Ratings distribution"),
                     config={"width": "stretch"},
                 )
+                colA.caption("Shows how often each rating value is used.")
         with colB:
             h2 = interactions_eda_svc.hist_review_len()
             if not h2.empty:
                 st.plotly_chart(
                     px.bar(h2, x="left", y="count", title="Review length (characters)"),
                     config={"width": "stretch"},
+                )
+                colB.caption(
+                    "Highlights whether users tend to leave very short or detailed reviews."
                 )
 
         bm = interactions_eda_svc.by_month()
@@ -150,6 +180,7 @@ def app():
                     px.line(bm, x="month", y="n", title="Reviews per month"),
                     config={"width": "stretch"},
                 )
+                c1.caption("Use this to see growth, seasonality, or drops in activity.")
             with c2:
                 st.plotly_chart(
                     px.line(
@@ -157,6 +188,7 @@ def app():
                     ),
                     config={"width": "stretch"},
                 )
+                c2.caption("Tracks how perceived quality evolves over time.")
 
             yr = interactions_eda_svc.year_range()
             if yr:
@@ -179,6 +211,41 @@ def app():
                     ax.xaxis.set_major_locator(mdates.MonthLocator(interval=1))
                     ax.xaxis.set_major_formatter(mdates.DateFormatter("%b"))
                     st.pyplot(fig, clear_figure=True)
+                st.caption(
+                    "Zoomed view for a single year to inspect intra-year patterns."
+                )
+
+        # Rating evolution by year (compact view)
+        if "date" in df_filtered.columns and "rating" in df_filtered.columns:
+            df_year = df_filtered.dropna(subset=["date", "rating"]).copy()
+            if not df_year.empty:
+                df_year["year"] = df_year["date"].dt.year
+                yearly = (
+                    df_year.groupby("year", as_index=False)["rating"]
+                    .agg(["size", "mean"])
+                    .reset_index()
+                    .rename(columns={"size": "n", "mean": "mean_rating"})
+                )
+                st.subheader("Average rating and volume by year")
+                c1, c2 = st.columns(2)
+                with c1:
+                    st.plotly_chart(
+                        px.bar(yearly, x="year", y="n", title="Reviews per year"),
+                        config={"width": "stretch"},
+                    )
+                with c2:
+                    st.plotly_chart(
+                        px.line(
+                            yearly,
+                            x="year",
+                            y="mean_rating",
+                            title="Average rating per year",
+                        ),
+                        config={"width": "stretch"},
+                    )
+                st.caption(
+                    "Compare long-term growth in volume with stability or drift in average rating."
+                )
 
         st.subheader("Aggregations")
         au = interactions_eda_svc.agg_by_user()
@@ -189,6 +256,9 @@ def app():
         if not ar.empty:
             st.write("Top recipes (by #reviews):")
             st.dataframe(ar.head(10), width="stretch")
+        st.caption(
+            "Use these tables to identify heavy reviewers and highly discussed recipes."
+        )
 
     # =========================
     # 📄 Table (with filters)

@@ -149,6 +149,7 @@ def add_filters(recipes_eda_svc: RecipesEDAService):
     )
     df_filtered = df_filtered[df_filtered["minutes"].between(*minutes_range)]
     st.plotly_chart(kde_plot(df_filtered, "minutes"), config={"width": "stretch"})
+    st.caption("Density of preparation times in the current selection.")
     st.write(
         f"Selected range: {minutes_to_period(minutes_range[0])} → {minutes_to_period(minutes_range[1])}"
     )
@@ -159,6 +160,7 @@ def add_filters(recipes_eda_svc: RecipesEDAService):
     )
     df_filtered = df_filtered[df_filtered["n_steps"].between(*steps_range)]
     st.plotly_chart(kde_plot(df_filtered, "n_steps"), config={"width": "stretch"})
+    st.caption("Density of number of steps. Peaks highlight typical recipe complexity.")
     # inc_tags = [t.strip() for t in st.text_input("Include tags ( , )", "").split(",") if t.strip()]
     # inc_ings = [t.strip() for t in st.text_input("Contains ingredients ( , )", "").split(",") if t.strip()]
 
@@ -237,9 +239,30 @@ def app():
 
     # ---- Quality ----
     with tab1:
+        st.info(
+            "Statistics on this page are computed on the **preprocessed** recipes dataset. "
+            "Obvious issues (types, duplicates, some missing values) have already been cleaned, "
+            "so counts may differ from the raw Food.com files."
+        )
+
+        # High-level completeness KPIs on the filtered view
+        if not df_filtered.empty:
+            total_cells = df_filtered.shape[0] * df_filtered.shape[1]
+            na_total = int(df_filtered.isna().sum().sum())
+            completeness = 0.0 if total_cells == 0 else 1.0 - na_total / total_cells
+            rows_with_na = int(df_filtered.isna().any(axis=1).sum())
+
+            k1, k2, k3 = st.columns(3)
+            k1.metric("Rows", f"{len(df_filtered):,}")
+            k2.metric("Global completeness", f"{completeness:.1%}")
+            k3.metric("Rows with any NA", f"{rows_with_na:,}")
+
         st.subheader("Schema & Completeness")
         # buf = io.StringIO(); df_filtered.info(buf=buf); st.text(buf.getvalue())
         st.dataframe(DatasetLoader.compute_schema(df_filtered))
+        st.caption(
+            "Column types and presence. Use this to check structure and detect suspicious types."
+        )
 
         st.subheader("Missing Values")
         miss = recipes_eda_svc.na_counts()
@@ -248,6 +271,9 @@ def app():
         else:
             st.dataframe(miss)
             st.bar_chart(miss)
+            st.caption(
+                "Columns with many missing values may need cleaning or imputation."
+            )
 
         st.subheader("Duplicates")
         dups = recipes_eda_svc.duplicates()
@@ -259,10 +285,16 @@ def app():
                     st.write(f"Duplicates on {key.split('_')} : **{val}**")
                 else:
                     st.write(f"Duplicates (all columns) : **{val}**")
+            st.caption(
+                "High duplicate counts may indicate data ingestion issues or repeated entries."
+            )
 
         st.subheader("Descriptive Statistics & Cardinalities")
         st.dataframe(recipes_eda_svc.numeric_desc())
         st.dataframe(recipes_eda_svc.cardinalities())
+        st.caption(
+            "Use these tables to spot skewed distributions and very high-cardinality fields."
+        )
 
     # ---- Exploration ----
     with tab2:
@@ -275,18 +307,23 @@ def app():
                 px.bar(hmin, x="left", y="count", title="Distribution of Minutes"),
                 config={"width": "stretch"},
             )
+            c1.caption("Shows how common short vs long recipes are.")
         hstp = recipes_eda_svc.steps_hist()
         if not hstp.empty:
             c2.plotly_chart(
                 px.bar(hstp, x="left", y="count", title="Distribution of Steps"),
                 config={"width": "stretch"},
             )
+            c2.caption("Highlights typical complexity in terms of number of steps.")
 
         byy = recipes_eda_svc.by_year()
         if not byy.empty:
             st.plotly_chart(
                 px.line(byy, x="year", y="n", title="Recipes by Year"),
                 config={"width": "stretch"},
+            )
+            st.caption(
+                "Volume of new recipes over time; look for growth or saturation."
             )
 
         top_ing = recipes_eda_svc.top_ingredients(30)
@@ -296,6 +333,45 @@ def app():
                 px.bar(top_ing.head(20), x="ingredient", y="count"),
                 config={"width": "stretch"},
             )
+            st.caption(
+                "Most frequently used ingredients; common pantry items tend to dominate."
+            )
+
+        # Relationship between preparation time and complexity
+        if {"minutes", "n_steps"}.issubset(df_filtered.columns):
+            st.subheader("Preparation time vs number of steps")
+            sample = (
+                df_filtered.sample(min(len(df_filtered), 8000), random_state=42)
+                if len(df_filtered) > 8000
+                else df_filtered
+            )
+            fig = px.scatter(
+                sample,
+                x="minutes",
+                y="n_steps",
+                opacity=0.3,
+                title="Minutes vs steps (sample)",
+            )
+            st.plotly_chart(fig, config={"width": "stretch"})
+            st.caption(
+                "Each point is a recipe; diagonal patterns suggest a link between duration and complexity."
+            )
+
+        # Ingredients breadth
+        if "n_ingredients" in df_filtered.columns:
+            st.subheader("Distribution of number of ingredients")
+            h_ni = (
+                df_filtered["n_ingredients"]
+                .value_counts()
+                .sort_index()
+                .reset_index(name="count")
+                .rename(columns={"index": "n_ingredients"})
+            )
+            st.plotly_chart(
+                px.bar(h_ni, x="n_ingredients", y="count"),
+                config={"width": "stretch"},
+            )
+            st.caption("Shows how simple vs ingredient-heavy most recipes are.")
 
     # ---- Table ----
     with tab3:

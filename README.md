@@ -113,26 +113,26 @@ Launch the app directly with Poetry:
 
 ### Run with Docker
 
-Alternatively, you can run the application in a Docker container:
+Run the application in a Docker container (recommended for evaluation):
 
-  1) Pull the latest image:
-  ```bash
-  docker pull vlod08/mangetamain
-  ```
-  2) Start the container and expose port 8501:
-  ```bash
-  docker run -p 8501:8501 vlod08/mangetamain 
-  ```
-  3) Access the app locally:
-  http://localhost:8501/ 
+```bash
+# Pull and run (data downloads automatically)
+docker run --rm -p 8501:8501 vlod08/mangetamain:latest
+```
+
+Access the app at http://localhost:8501
+
+> 📦 **For evaluators**: The Docker image includes all dependencies and automatically downloads the required data on first run. No additional setup needed.
+
+> 📘 For advanced deployment options (building from source, bundling data, cloud deployment), see the [Deployment Guide](./guides/DEPLOYMENT.md).
 
 <hr style="height:3px;border-width:0;color:gray;background-color:gray">
 
 ## Dataset
 
-In this project, we use the Food.com dataset for recipe recommendations.
+This project uses the [Food.com Recipes and Interactions](https://www.kaggle.com/datasets/shuyangli94/food-com-recipes-and-user-interactions) dataset from Kaggle.
 
-For more information, visit [Food.com Dataset on Kaggle](https://www.kaggle.com/datasets/shuyangli94/food-com-recipes-and-user-interactions).
+**Note**: Data is automatically downloaded on first run. No Kaggle account or manual download required.
 
 <hr style="height:3px;border-width:0;color:gray;background-color:gray">
 

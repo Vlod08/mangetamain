@@ -19,6 +19,35 @@ use_global_ui(
 )
 
 
+# ---------- Dataset status (optional) ----------
+st.divider()
+st.subheader("📊 Dataset status")
+
+if "recipes" in st.session_state or "interactions" in st.session_state:
+    col_r, col_i = st.columns(2)
+    with col_r:
+        if "recipes" in st.session_state and st.session_state["recipes"] is not None:
+            df_r = st.session_state["recipes"]
+            st.metric("Recipes loaded", f"{len(df_r):,} rows")
+        else:
+            st.metric("Recipes loaded", "No")
+    with col_i:
+        if (
+            "interactions" in st.session_state
+            and st.session_state["interactions"] is not None
+        ):
+            df_i = st.session_state["interactions"]
+            st.metric("Interactions loaded", f"{len(df_i):,} rows")
+        else:
+            st.metric("Interactions loaded", "No")
+
+    if "issues" in st.session_state and st.session_state["issues"]:
+        with st.expander("Data issues recorded", expanded=False):
+            st.json(st.session_state["issues"])
+else:
+    st.caption("No datasets currently loaded in session_state.")
+
+
 # ---------- Helpers ----------
 def _rerun() -> None:
     """Force a page reload (compatible with old/new Streamlit versions)."""

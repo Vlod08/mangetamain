@@ -5,8 +5,10 @@ import re
 import ast
 from pathlib import Path
 from typing import Iterable
-import streamlit as st
+
+import numpy as np
 import pandas as pd
+import streamlit as st
 from sklearn.feature_extraction.text import CountVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 
@@ -21,9 +23,9 @@ def ingred_tokenizer(ings: object) -> list:
     Accepts already-parsed lists, or string representations (will try ast.literal_eval).
     Returns a list of lowercase tokens.
     """
-    if isinstance(ings, list):
+    if isinstance(ings, (list, tuple, np.ndarray)):
         return [str(t).strip().lower() for t in ings if t]
-    if pd.isna(ings):
+    if pd.api.types.is_scalar(ings) and pd.isna(ings):
         return []
     if isinstance(ings, str):
         try:
@@ -106,9 +108,9 @@ def _string_to_list(tags_string: object) -> list:
     list, return it; if it's a stringlike "['a']['b']" or "['a','b']", attempt
     to clean it and ast.literal_eval it; on any failure, return an empty list.
     """
-    if isinstance(tags_string, list):
-        return tags_string
-    if pd.isna(tags_string):
+    if isinstance(tags_string, (list, tuple, np.ndarray)):
+        return list(tags_string)
+    if pd.api.types.is_scalar(tags_string) and pd.isna(tags_string):
         return []
     if not isinstance(tags_string, str):
         return []

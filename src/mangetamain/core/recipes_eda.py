@@ -170,52 +170,55 @@ class RecipesEDAService(EDAService):
         return extract_classes(self.ds.df[column])
 
     # ---------- Data Fetching ----------
-    def fetch_country(self, df) -> pd.DataFrame:
+    @st.cache_data(show_spinner="Fetching country information…")
+    def fetch_country(_self, df) -> pd.DataFrame:
         """Fetch recipes with country information.
         Returns:
             pd.DataFrame: DataFrame containing recipes with country information.
         """
-        self.country_handler.build_ref()
+        _self.country_handler.build_ref()
         columns_to_fetch_in = ["tags"]  # + ["name", "description"]
-        df_country = self.country_handler.fetch(df, columns_to_fetch_in)
+        df_country = _self.country_handler.fetch(df, columns_to_fetch_in)
         if "country" not in df_country.columns:
-            self.logger.warning("Column 'country' not found in dataset.")
+            _self.logger.warning("Column 'country' not found in dataset.")
             return pd.DataFrame()
         return df_country[df_country["country"] != ""]
 
-    def fetch_period(self, df) -> pd.DataFrame:
+    @st.cache_data(show_spinner="Fetching season information…")
+    def fetch_period(_self, df) -> pd.DataFrame:
         """Fetch recipes with season information.
         Returns:
             pd.DataFrame: DataFrame containing recipes with season information.
         """
-        df_period = self.season_handler.get_periods_all(df)
+        df_period = _self.season_handler.get_periods_all(df)
         if "season" not in df_period.columns:
-            self.logger.warning("Column 'season' not found in dataset.")
+            _self.logger.warning("Column 'season' not found in dataset.")
             return pd.DataFrame()
         if "event" not in df_period.columns:
-            self.logger.warning("Column 'event' not found in dataset.")
+            _self.logger.warning("Column 'event' not found in dataset.")
             return pd.DataFrame()
         return df_period[(df_period["season"] != "") | (df_period["event"] != "")]
 
-    def fetch_country_season(self, df) -> pd.DataFrame:
+    @st.cache_data(show_spinner="Fetching country & season data…")
+    def fetch_country_season(_self, df) -> pd.DataFrame:
         """Fetch recipes with both country and season information.
         Returns:
             pd.DataFrame: DataFrame containing recipes with country and season information.
         """
         # First fetch country
-        df_country = self.fetch_country(df)
+        df_country = _self.fetch_country(df)
         if df_country.empty:
-            self.logger.warning(
+            _self.logger.warning(
                 "No country information found; cannot fetch country and season."
             )
             return pd.DataFrame()
         # Then fetch season on the country DataFrame
-        df_country_season = self.season_handler.get_periods_all(df_country)
+        df_country_season = _self.season_handler.get_periods_all(df_country)
         if "season" not in df_country_season.columns:
-            self.logger.warning("Column 'season' not found in dataset.")
+            _self.logger.warning("Column 'season' not found in dataset.")
             return pd.DataFrame()
         if "event" not in df_country_season.columns:
-            self.logger.warning("Column 'event' not found in dataset.")
+            _self.logger.warning("Column 'event' not found in dataset.")
             return pd.DataFrame()
         return df_country_season[
             (df_country_season["season"] != "") | (df_country_season["event"] != "")
@@ -327,13 +330,16 @@ class RecipesEDAService(EDAService):
         return pd.DataFrame(cnt.most_common(k), columns=["ingredient", "count"])
 
     @staticmethod
+    @st.cache_data(show_spinner="Computing country signatures…")
     def get_signatures_countries(df: pd.DataFrame, top_n: int = 10) -> dict:
         """Compute signature ingredients per country using TF-IDF.
+
         Args:
-            df (pd.DataFrame): DataFrame containing 'country' and 'ingredients' columns.
-            top_n (int): Number of top ingredients to include in the signature.
+            df: DataFrame containing 'country' and 'ingredients' columns.
+            top_n: Number of top ingredients to include in the signature.
+
         Returns:
-            dict: A dictionary mapping each country to its signature ingredients and their TF-IDF scores.
+            Tuple of (tfidf_signatures, tf_signatures) dicts keyed by country.
         """
         if "country" not in df.columns or "ingredients" not in df.columns:
             raise ValueError(
@@ -384,13 +390,16 @@ class RecipesEDAService(EDAService):
         return signatures_tfidf, signatures_tf
 
     @staticmethod
+    @st.cache_data(show_spinner="Computing season signatures…")
     def get_signatures_seasons(df: pd.DataFrame, top_n: int = 10) -> dict:
         """Compute signature ingredients per season using TF-IDF.
+
         Args:
-            df (pd.DataFrame): DataFrame containing 'season' and 'ingredients' columns.
-            top_n (int): Number of top ingredients to include in the signature.
+            df: DataFrame containing 'season' and 'ingredients' columns.
+            top_n: Number of top ingredients to include in the signature.
+
         Returns:
-            dict: A dictionary mapping each season to its signature ingredients and their TF-IDF scores.
+            Tuple of (tfidf_signatures, tf_signatures) dicts keyed by season.
         """
         if "season" not in df.columns or "ingredients" not in df.columns:
             raise ValueError(

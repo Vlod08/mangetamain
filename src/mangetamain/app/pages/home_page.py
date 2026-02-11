@@ -217,6 +217,38 @@ def app() -> None:
     # SUBSEQUENT VISITS: skip any loading/banners, go straight to content.
     _render_project_intro()
 
+    # Optional high-level snapshot of the loaded datasets
+    if "recipes" in st.session_state and "interactions" in st.session_state:
+        with st.expander("📊 Dataset snapshot", expanded=False):
+            recipes_df = st.session_state["recipes"]
+            interactions_df = st.session_state["interactions"]
+
+            c1, c2, c3, c4 = st.columns(4)
+            c1.metric("Recipes", f"{len(recipes_df):,}")
+            c2.metric("Interactions", f"{len(interactions_df):,}")
+
+            if "rating" in interactions_df.columns:
+                c3.metric(
+                    "Average rating",
+                    f"{interactions_df['rating'].mean():.2f}",
+                )
+            else:
+                c3.metric("Average rating", "—")
+
+            if (
+                "date" in interactions_df.columns
+                and interactions_df["date"].notna().any()
+            ):
+                dmin = interactions_df["date"].min()
+                dmax = interactions_df["date"].max()
+                dmin_disp = getattr(dmin, "date", lambda: dmin)()
+                dmax_disp = getattr(dmax, "date", lambda: dmax)()
+                c4.metric("Review period", f"{dmin_disp} → {dmax_disp}")
+            else:
+                c4.metric("Review period", "—")
+
+            st.caption("Snapshot computed from the currently loaded in-memory data.")
+
     # Optional little toolbox (collapsed) to let you reload everything.
     with st.expander("🧰 Maintenance", expanded=False):
         st.caption("Use this only if you need to refresh the in-memory datasets.")
